@@ -7,7 +7,10 @@ Runs one engine on an audio file and scores its transcript against a correct ref
     python bangla_check.py score --reference reference.txt --out results/                   # table of every run
 
 Engines: whisper-large-v3, whisper-large-v3-turbo, whisper-small (faster-whisper, CPU, int8),
-         banglaasr (Whisper small fine-tuned for Bangla, transformers), openai (gpt-4o-transcribe, whole file).
+         banglaasr (Whisper small fine-tuned for Bangla, transformers),
+         buzzasr-bengali (Whisper large-v3 retrained on Bangla only), tugstugi-medium (Bengali.AI contest model,
+         Whisper medium) - these two hear the audio in speech pieces of at most 25 s cut at pauses,
+         openai (gpt-4o-transcribe, whole file).
 Models are downloaded from Hugging Face at a pinned version (REVISIONS) - they are never stored in this repo.
 
 Scores (reference vs transcript, after removing punctuation):
@@ -30,6 +33,17 @@ REVISIONS = {
     "mobiuslabsgmbh/faster-whisper-large-v3-turbo": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
     "Systran/faster-whisper-small": "536b0662742c02347bc0e980a01041f333bce120",
     "bangla-speech-processing/BanglaASR": "89c3a1b9585be48d9527cd8964c150fe2eebdbaa",
+    "BuzzASR/bengali": "79f1010fece241070161a9b72ea644f70e71a070",
+    "bengaliAI/tugstugi_bengaliai-asr_whisper-medium": "da605cc1bd2f60a18d8e440e977ddfa921a88e63",
+}
+# Bangla-trained Whisper models run with transformers on speech pieces (they hear at most 30 s at a time)
+HF_WHISPER = {
+    # settings from the model card; the Bangla/transcribe prompt is built into its generation config
+    "buzzasr-bengali": {"repo": "BuzzASR/bengali",
+                        "gen": {"num_beams": 1, "no_repeat_ngram_size": 3, "repetition_penalty": 1.2}, "prompt": None},
+    # empty model card: standard Whisper start tokens for Bangla transcription
+    "tugstugi-medium": {"repo": "bengaliAI/tugstugi_bengaliai-asr_whisper-medium", "gen": {"num_beams": 4},
+                        "prompt": ["<|startoftranscript|>", "<|bn|>", "<|transcribe|>", "<|notimestamps|>"]},
 }
 WHISPER = {
     "whisper-large-v3": "Systran/faster-whisper-large-v3",
@@ -54,7 +68,41 @@ def edit_distance(a, b) -> int:
     return prev[-1]
 
 
+def speech_pieces(audio: str, max_s: float = 25.0):
+    """The recording cut at pauses into speech pieces of at most max_s seconds (16 kHz mono float arrays)."""
+    from faster_whisper.audio import decode_audio
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+
+    wav = decode_audio(audio, sampling_rate=16000)
+    ts = get_speech_timestamps(wav, VadOptions(threshold=0.35, min_silence_duration_ms=300, speech_pad_ms=200,
+                                               max_speech_duration_s=max_s))
+    return [wav[t["start"]:t["end"]] for t in ts]
+
+
 def transcribe(engine: str, audio: str, threads: int) -> str:
+    if engine in HF_WHISPER:
+        import torch
+        from huggingface_hub import snapshot_download
+        from transformers import WhisperForConditionalGeneration, WhisperProcessor
+
+        torch.set_num_threads(threads)
+        cfg = HF_WHISPER[engine]
+        path = snapshot_download(cfg["repo"], revision=REVISIONS[cfg["repo"]])
+        proc = WhisperProcessor.from_pretrained(path)
+        model = WhisperForConditionalGeneration.from_pretrained(path, torch_dtype=torch.float32).eval()
+        extra = {}
+        if cfg["prompt"]:
+            ids = proc.tokenizer.convert_tokens_to_ids(cfg["prompt"])
+            if proc.tokenizer.unk_token_id in ids:
+                raise SystemExit(f"{engine}: its tokenizer lacks one of {cfg['prompt']}")
+            extra["decoder_input_ids"] = torch.tensor([ids])
+        out = []
+        for piece in speech_pieces(audio):
+            feats = proc(piece, sampling_rate=16000, return_tensors="pt").input_features
+            with torch.inference_mode():
+                ids = model.generate(feats, max_new_tokens=220, **cfg["gen"], **extra)
+            out.append(proc.batch_decode(ids, skip_special_tokens=True)[0].strip())
+        return " ".join(out)
     if engine in WHISPER:
         from faster_whisper import WhisperModel
         from huggingface_hub import snapshot_download
@@ -129,7 +177,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
-    r.add_argument("--engine", required=True, choices=[*WHISPER, "banglaasr", "openai"])
+    r.add_argument("--engine", required=True, choices=[*WHISPER, *HF_WHISPER, "banglaasr", "openai"])
     r.add_argument("--audio", required=True)
     r.add_argument("--out", default="results")
     r.add_argument("--threads", type=int, default=os.cpu_count() or 4)
