@@ -1,5 +1,23 @@
 [
  {
+  "engine": "tugstugi-medium",
+  "seconds": 342.0,
+  "ref_words": 327,
+  "words": 303,
+  "right": 230,
+  "cer": 13.0,
+  "gap": 9
+ },
+ {
+  "engine": "buzzasr-bengali",
+  "seconds": 264.0,
+  "ref_words": 327,
+  "words": 308,
+  "right": 139,
+  "cer": 25.3,
+  "gap": 62
+ },
+ {
   "engine": "openai",
   "seconds": 10.3,
   "ref_words": 327,

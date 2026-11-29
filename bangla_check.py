@@ -9,7 +9,7 @@ Runs one engine on an audio file and scores its transcript against a correct ref
 Engines: whisper-large-v3, whisper-large-v3-turbo, whisper-small (faster-whisper, CPU, int8),
          banglaasr (Whisper small fine-tuned for Bangla, transformers),
          buzzasr-bengali (Whisper large-v3 retrained on Bangla only), tugstugi-medium (Bengali.AI contest model,
-         Whisper medium) - these two hear the audio in speech pieces of at most 25 s cut at pauses,
+         Whisper medium) - these two hear the audio in speech pieces of at most 15 s cut at pauses,
          openai (gpt-4o-transcribe, whole file).
 Models are downloaded from Hugging Face at a pinned version (REVISIONS) - they are never stored in this repo.
 
@@ -68,7 +68,7 @@ def edit_distance(a, b) -> int:
     return prev[-1]
 
 
-def speech_pieces(audio: str, max_s: float = 25.0):
+def speech_pieces(audio: str, max_s: float = 15.0):
     """The recording cut at pauses into speech pieces of at most max_s seconds (16 kHz mono float arrays)."""
     from faster_whisper.audio import decode_audio
     from faster_whisper.vad import VadOptions, get_speech_timestamps
@@ -100,7 +100,8 @@ def transcribe(engine: str, audio: str, threads: int) -> str:
         for piece in speech_pieces(audio):
             feats = proc(piece, sampling_rate=16000, return_tensors="pt").input_features
             with torch.inference_mode():
-                ids = model.generate(feats, max_new_tokens=220, **cfg["gen"], **extra)
+                # Whisper answers at most 448 tokens; a Bangla word is several tokens, so never cap below that
+                ids = model.generate(feats, max_new_tokens=440, **cfg["gen"], **extra)
             out.append(proc.batch_decode(ids, skip_special_tokens=True)[0].strip())
         return " ".join(out)
     if engine in WHISPER:
