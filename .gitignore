@@ -1,0 +1,13 @@
+# audio, reference scripts and transcripts are client material - never in git
+*.mp3
+*.wav
+*.m4a
+*.mp4
+reference*.txt
+*-reference.txt
+results/*.txt
+# models are downloaded from Hugging Face at a pinned version, never stored here
+models/
+*.bin
+*.safetensors
+__pycache__/

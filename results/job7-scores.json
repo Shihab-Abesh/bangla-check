@@ -1,0 +1,47 @@
+[
+ {
+  "engine": "openai",
+  "seconds": 10.3,
+  "ref_words": 327,
+  "words": 340,
+  "right": 105,
+  "cer": 27.9,
+  "gap": 13
+ },
+ {
+  "engine": "banglaasr",
+  "seconds": 414.5,
+  "ref_words": 327,
+  "words": 185,
+  "right": 59,
+  "cer": 55.7,
+  "gap": 109
+ },
+ {
+  "engine": "whisper-large-v3",
+  "seconds": 309.6,
+  "ref_words": 327,
+  "words": 131,
+  "right": 58,
+  "cer": 68.8,
+  "gap": 99
+ },
+ {
+  "engine": "whisper-large-v3-turbo",
+  "seconds": 51.5,
+  "ref_words": 327,
+  "words": 93,
+  "right": 18,
+  "cer": 78.5,
+  "gap": 126
+ },
+ {
+  "engine": "whisper-small",
+  "seconds": 277.8,
+  "ref_words": 327,
+  "words": 110,
+  "right": 0,
+  "cer": 99.9,
+  "gap": 327
+ }
+]

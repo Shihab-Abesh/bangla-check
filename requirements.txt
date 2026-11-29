@@ -1,0 +1,7 @@
+faster-whisper==1.2.1
+huggingface_hub
+# only for the banglaasr engine
+transformers==5.23.0
+torch
+# only for the openai engine
+openai==3.51.0
